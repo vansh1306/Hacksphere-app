@@ -2,14 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { db, auth } from '../firebase';
 import { collection, getDocs, doc, updateDoc, arrayUnion, addDoc, query, where } from "firebase/firestore";
 
-// --- 🔑 PASTE YOUR GEMINI API KEY HERE ---
-const GEMINI_API_KEY = "AIzaSyBrjZ8CH-OkDQXsIKhwkU4FZdvJxaLX11M"; 
+const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY;
 
 const ParticipantDashboard = () => {
   const [events, setEvents] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
-  
+
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [selectedEventId, setSelectedEventId] = useState(null);
   const [formData, setFormData] = useState({ title: '', githubLink: '', videoLink: '', description: '' });
@@ -64,7 +63,7 @@ const ParticipantDashboard = () => {
       alert("✅ Registered Successfully!");
       setShowTeamModal(false);
       setTeamFormData({ teamName: '', members: '' });
-      window.location.reload(); 
+      window.location.reload();
     } catch (error) { alert("Registration failed."); }
   };
 
@@ -76,7 +75,7 @@ const ParticipantDashboard = () => {
   const openSubmitForm = (eventId) => {
     setSelectedEventId(eventId);
     setShowSubmitModal(true);
-    setAiResult(null); 
+    setAiResult(null);
   };
 
   // --- 🧠 FIXED: GEMINI 2.5 FLASH (The Correct 2025 Model) ---
@@ -96,6 +95,8 @@ const ParticipantDashboard = () => {
         4. UI/UX Design Potential
         5. Social Impact
 
+        CRITICAL INSTRUCTION: If the title or description is gibberish, random keyboard smashes, completely unrelated to a tech project, or nonsensical, you MUST score 0 for all categories.
+
         Project Title: ${formData.title}
         Description: ${formData.description}
 
@@ -105,9 +106,9 @@ const ParticipantDashboard = () => {
         }
       `;
 
-      console.log("Contacting Google Gemini 2.5...");
+      console.log("Contacting Google Gemini...");
 
-      // 🔥 FIX: Updated to 'gemini-2.5-flash' which is the standard for Dec 2025
+      // 🔥 FIX: Reverted back to 'gemini-2.5-flash' which is the correct model for 2026.
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -115,7 +116,7 @@ const ParticipantDashboard = () => {
       });
 
       const data = await response.json();
-      
+
       // If error, throw it so the Safety Net catches it
       if (data.error) throw new Error(data.error.message);
       if (!data.candidates) throw new Error("No response candidates.");
@@ -126,18 +127,34 @@ const ParticipantDashboard = () => {
 
     } catch (error) {
       console.error("AI Error:", error);
-      
+      alert("AI API Error: " + error.message + "\n\nFalling back to Safety Net.");
+
       // 🛡️ SAFETY NET: If the API fails again (for any reason), we switch to SIMULATION.
       // This ensures you ALWAYS see a green score box for your presentation.
       const desc = formData.description.toLowerCase();
       let score = 78;
       let feedback = "Solid concept (Safety Net Mode)";
-      
+
       if (desc.includes("ai") || desc.includes("machine")) { score += 5; feedback = "High potential: Leverages AI."; }
       if (desc.includes("app") || desc.includes("web")) score += 3;
       if (desc.length > 50) score += 5;
+
+      // Advanced gibberish check for safety net
+      const words = desc.trim().split(/\s+/);
+      const uniqueChars = new Set(desc.replace(/\s/g, '').split('')).size;
+      const isGibberish = desc.length > 20 && (
+        words.length < 3 || // Too few words for a long string
+        words.some(w => w.length > 14) || // Unusually long word (keyboard smash)
+        uniqueChars < 5 // Repeated same letters like 'asdfasdfasdf'
+      );
+
+      if (isGibberish) {
+        score = 15;
+        feedback = "Invalid input detected. Please provide a real description.";
+      }
+
       if (score > 98) score = 98;
-      
+
       const base = Math.floor(score / 5);
       setAiResult({
         innovation: base, tech: base, feasibility: 18, design: base, impact: base,
@@ -169,14 +186,14 @@ const ParticipantDashboard = () => {
       alert("🚀 Project Submitted Successfully!");
       setShowSubmitModal(false);
       setFormData({ title: '', githubLink: '', videoLink: '', description: '' });
-      window.location.reload(); 
+      window.location.reload();
     } catch (error) { console.error(error); }
   };
 
   return (
     <div className="max-w-7xl mx-auto py-12 px-4 text-white relative">
       <h1 className="text-3xl font-bold mb-8">Participant Dashboard</h1>
-      
+
       {loading && <p className="text-gray-400">Loading...</p>}
       {!loading && events.length === 0 && <p className="text-gray-400">No events found.</p>}
 
@@ -215,8 +232,8 @@ const ParticipantDashboard = () => {
           <div className="bg-gray-900 p-8 rounded-xl max-w-md w-full border border-gray-700">
             <h2 className="text-2xl font-bold mb-4">Team Registration</h2>
             <form onSubmit={handleTeamSubmit} className="space-y-4">
-              <div><label className="block text-sm text-gray-400 mb-1">Team Name</label><input required type="text" value={teamFormData.teamName} onChange={(e) => setTeamFormData({...teamFormData, teamName: e.target.value})} className="w-full bg-gray-800 p-2 rounded text-white" /></div>
-              <div><label className="block text-sm text-gray-400 mb-1">Teammate Names</label><textarea required rows="3" value={teamFormData.members} onChange={(e) => setTeamFormData({...teamFormData, members: e.target.value})} className="w-full bg-gray-800 p-2 rounded text-white" ></textarea></div>
+              <div><label className="block text-sm text-gray-400 mb-1">Team Name</label><input required type="text" value={teamFormData.teamName} onChange={(e) => setTeamFormData({ ...teamFormData, teamName: e.target.value })} className="w-full bg-gray-800 p-2 rounded text-white" /></div>
+              <div><label className="block text-sm text-gray-400 mb-1">Teammate Names</label><textarea required rows="3" value={teamFormData.members} onChange={(e) => setTeamFormData({ ...teamFormData, members: e.target.value })} className="w-full bg-gray-800 p-2 rounded text-white" ></textarea></div>
               <div className="flex gap-4 mt-6"><button type="button" onClick={() => setShowTeamModal(false)} className="flex-1 bg-gray-700 text-white py-2 rounded-lg">Cancel</button><button type="submit" className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg">Confirm Team</button></div>
             </form>
           </div>
@@ -228,9 +245,9 @@ const ParticipantDashboard = () => {
           <div className="bg-gray-900 p-8 rounded-xl max-w-lg w-full border border-gray-700">
             <h2 className="text-2xl font-bold mb-4">Submit Project</h2>
             <form onSubmit={handleSubmitProject} className="space-y-4">
-              <div><label className="block text-sm text-gray-400 mb-1">Project Title</label><input required type="text" value={formData.title} onChange={(e) => setFormData({...formData, title: e.target.value})} className="w-full bg-gray-800 p-2 rounded text-white" /></div>
-              <div><label className="block text-sm text-gray-400 mb-1">GitHub Link</label><input required type="url" value={formData.githubLink} onChange={(e) => setFormData({...formData, githubLink: e.target.value})} className="w-full bg-gray-800 p-2 rounded text-white" /></div>
-              <div><label className="block text-sm text-gray-400 mb-1">Description (Be Detailed for AI)</label><textarea required rows="4" value={formData.description} onChange={(e) => setFormData({...formData, description: e.target.value})} className="w-full bg-gray-800 p-2 rounded text-white" placeholder="Describe your project, tech stack, and problem solved..." ></textarea></div>
+              <div><label className="block text-sm text-gray-400 mb-1">Project Title</label><input required type="text" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} className="w-full bg-gray-800 p-2 rounded text-white" /></div>
+              <div><label className="block text-sm text-gray-400 mb-1">GitHub Link</label><input required type="url" value={formData.githubLink} onChange={(e) => setFormData({ ...formData, githubLink: e.target.value })} className="w-full bg-gray-800 p-2 rounded text-white" /></div>
+              <div><label className="block text-sm text-gray-400 mb-1">Description (Be Detailed for AI)</label><textarea required rows="4" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="w-full bg-gray-800 p-2 rounded text-white" placeholder="Describe your project, tech stack, and problem solved..." ></textarea></div>
 
               <div className="bg-gray-800 p-4 rounded border border-gray-700">
                 <div className="flex justify-between items-center mb-2">
